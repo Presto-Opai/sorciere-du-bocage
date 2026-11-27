@@ -41,13 +41,16 @@ html,body{height:100%;overflow:hidden;background:#3b2a1a;color:var(--ink);
 #hud{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:500;display:flex;gap:6px;align-items:flex-start;pointer-events:none}
 .panel{background:var(--paper);border:2px solid var(--ink);border-radius:6px;box-shadow:2px 3px 0 rgba(43,29,16,.5);
   background-image:linear-gradient(180deg,rgba(255,255,255,.25),transparent)}
-#stats{padding:5px 8px;font-size:14px;min-width:128px}
+#stats{padding:4px 7px;font-size:13px;min-width:112px}
 #stats .t{font-family:"IM Fell English SC",serif;font-size:12px;color:var(--rust)}
 .bar{height:7px;border:1px solid var(--ink);border-radius:4px;background:#cdb88a;overflow:hidden;margin:2px 0 3px}
 .bar i{display:block;height:100%;width:50%;transition:width .2s}
 #manaBar{background:linear-gradient(90deg,#4b3a8a,#7b62c9)}
 #susBar{background:linear-gradient(90deg,#c98a2e,#a12b12)}
-#orders{flex:1;padding:4px 6px;font-size:13px;pointer-events:auto;max-width:430px;margin-left:auto}
+#orders{flex:1;padding:4px 6px;font-size:12.5px;pointer-events:auto;max-width:430px;margin-left:auto}
+#orders .ord:not(.on){display:none}
+#orders.open .ord:not(.on){display:block}
+#otog{float:right;font-family:sans-serif;font-size:11px;background:var(--ink);color:var(--paper);border-radius:3px;padding:0 5px;cursor:pointer}
 #orders h3{font-family:"IM Fell English SC",serif;font-size:13px;color:var(--rust);border-bottom:1px solid rgba(43,29,16,.35);margin-bottom:2px}
 .ord{padding:3px 4px;border-radius:4px;cursor:pointer;line-height:1.2;border:1px solid transparent}
 .ord.on{background:rgba(184,138,46,.3);border-color:var(--gold)}
@@ -112,7 +115,7 @@ body.touch #keyhelp{display:none}
     <div style="font-size:11px">Magie</div><div class="bar"><i id="manaBar"></i></div>
     <div style="font-size:11px">Soupçons</div><div class="bar"><i id="susBar"></i></div>
   </div>
-  <div id="orders" class="panel"><h3>Commandes du jour</h3><div id="olist"></div></div>
+  <div id="orders" class="panel"><h3>Commande suivie <span id="otog">3 ▾</span></h3><div id="olist"></div></div>
 </div>
 
 <div id="forms">
@@ -184,9 +187,9 @@ const GREET = ["« Le bonjour, la mère ! »","« Vous voilà déjà ? Diable…
 
 /* ── Formes ── */
 const FORMS = {
-  pied:  {speed:70,  icon:"🧙‍♀️", name:"à pied"},
-  chat:  {speed:120, icon:"🐈‍⬛", name:"en chat"},
-  balai: {speed:300, icon:"🧹", name:"sur le balai"}
+  pied:  {speed:170,  icon:"🧙‍♀️", name:"à pied"},
+  chat:  {speed:280, icon:"🐈‍⬛", name:"en chat"},
+  balai: {speed:700, icon:"🧹", name:"sur le balai"}
 };
 
 /* ── État ── */
@@ -259,13 +262,13 @@ function pickPlace(avoid){
 function newOrder(){
   const here = {lat:S.lat,lng:S.lng};
   let from = pickPlace(null), to = pickPlace(from), tries=0;
-  while((dist(from,to)>9000 || dist(here,from)>9000) && tries++<30){ from=pickPlace(null); to=pickPlace(from); }
+  while((dist(from,to)>6000 || dist(here,from)>6000) && tries++<30){ from=pickPlace(null); to=pickPlace(from); }
   const it = rnd(ITEMS);
   const d = dist(from,to)+dist(here,from);
   return {
     item:it[0], ico:it[1], heavy:it[2], who:rnd(FOLKS), sender:rnd(FOLKS),
     from:{name:from.name,lat:from.lat,lng:from.lng}, to:{name:to.name,lat:to.lat,lng:to.lng},
-    stage:"pick", time: Math.round(d/110)+45, reward: Math.round(6+dist(from,to)/1000*4)
+    stage:"pick", time: Math.round(d/260)+40, reward: Math.round(6+dist(from,to)/1000*4)
   };
 }
 function fillOrders(){ while(S.orders.length<3) S.orders.push(newOrder()); if(S.track>=S.orders.length) S.track=0; drawPins(); renderOrders(); }
@@ -289,9 +292,14 @@ function renderOrders(){
       : `Porter ${o.ico} ${o.item} à ${o.who}, ${o.to.name}`;
     return `<div class="ord ${i===S.track?"on":""}" data-i="${i}"><span class="tm ${o.time<0?"late":""}">${o.time<0?"en retard":fmtT(o.time)}</span>${what}<br><small>${fmtD(dist(here,t))} · ${o.reward} écus</small></div>`;
   }).join("");
+  const tg=document.getElementById("otog"); if(tg) tg.textContent=ordersEl.classList.contains("open")?"fermer ▴":S.orders.length+" ▾";
 }
+const ordersEl=document.getElementById("orders");
+document.getElementById("otog").addEventListener("pointerdown",e=>{ e.stopPropagation(); ordersEl.classList.toggle("open"); renderOrders(); });
 document.getElementById("olist").addEventListener("pointerdown",e=>{
-  const d=e.target.closest(".ord"); if(!d) return; S.track=+d.dataset.i; drawPins(); renderOrders();
+  const d=e.target.closest(".ord"); if(!d) return;
+  if(!ordersEl.classList.contains("open")){ ordersEl.classList.add("open"); renderOrders(); return; }
+  S.track=+d.dataset.i; ordersEl.classList.remove("open"); drawPins(); renderOrders();
 });
 
 function checkArrivals(){
