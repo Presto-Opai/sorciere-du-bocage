@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>La Sorcière du Bocage — 1899</title>
+<meta name="theme-color" content="#3b2a1a">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link href="https://fonts.googleapis.com/css2?family=IM+Fell+English+SC&family=IM+Fell+English:ital@0;1&display=swap" rel="stylesheet">
+<style>
+:root{
+  --ink:#2b1d10; --paper:#efe0bd; --paper2:#e2cd9f; --rust:#8a3b1c; --moss:#4f5b2a; --gold:#b88a2e;
+}
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;overflow:hidden;background:#3b2a1a;color:var(--ink);
+  font-family:"IM Fell English",Georgia,serif;touch-action:none;user-select:none;-webkit-user-select:none}
+#map{position:fixed;inset:0;background:#d9c59a}
+/* Carte façon gravure 1899 */
+.leaflet-tile-pane{filter:sepia(.85) saturate(.55) contrast(1.05) brightness(.97) hue-rotate(-8deg)}
+.leaflet-container{font-family:inherit;background:#d9c59a}
+#vignette{position:fixed;inset:0;pointer-events:none;z-index:400;
+  background:radial-gradient(ellipse at center,transparent 55%,rgba(60,35,10,.55) 100%);
+  mix-blend-mode:multiply}
+#grain{position:fixed;inset:0;pointer-events:none;z-index:401;opacity:.18;
+  background-image:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='160' height='160'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='3'/></filter><rect width='100%' height='100%' filter='url(%23n)' opacity='.6'/></svg>")}
+.leaflet-control-attribution{background:rgba(239,224,189,.85)!important;font-size:10px}
+.leaflet-control-zoom{display:none}
+
+/* Sorcière */
+.witch{font-size:38px;line-height:1;text-align:center;filter:drop-shadow(0 3px 2px rgba(0,0,0,.45));transition:transform .15s}
+.witch.flip{transform:scaleX(-1)}
+.witch.balai{font-size:42px;animation:bob 1s ease-in-out infinite}
+@keyframes bob{50%{margin-top:-6px}}
+.pin{font-size:26px;text-align:center;filter:drop-shadow(0 2px 1px rgba(0,0,0,.5))}
+.pin .lbl{display:block;font-size:11px;background:var(--paper);border:1px solid var(--ink);border-radius:3px;
+  padding:0 4px;white-space:nowrap;margin-top:-2px;font-family:"IM Fell English SC",serif;transform:translateX(-25%)}
+.pin.track{animation:pulse 1.2s infinite}
+@keyframes pulse{50%{transform:scale(1.25)}}
+
+/* HUD */
+#hud{position:fixed;top:calc(8px + env(safe-area-inset-top));left:8px;right:8px;z-index:500;display:flex;gap:6px;align-items:flex-start;pointer-events:none}
+.panel{background:var(--paper);border:2px solid var(--ink);border-radius:6px;box-shadow:2px 3px 0 rgba(43,29,16,.5);
+  background-image:linear-gradient(180deg,rgba(255,255,255,.25),transparent)}
+#stats{padding:5px 8px;font-size:14px;min-width:128px}
+#stats .t{font-family:"IM Fell English SC",serif;font-size:12px;color:var(--rust)}
+.bar{height:7px;border:1px solid var(--ink);border-radius:4px;background:#cdb88a;overflow:hidden;margin:2px 0 3px}
+.bar i{display:block;height:100%;width:50%;transition:width .2s}
+#manaBar{background:linear-gradient(90deg,#4b3a8a,#7b62c9)}
+#susBar{background:linear-gradient(90deg,#c98a2e,#a12b12)}
+#orders{flex:1;padding:4px 6px;font-size:13px;pointer-events:auto;max-width:430px;margin-left:auto}
+#orders h3{font-family:"IM Fell English SC",serif;font-size:13px;color:var(--rust);border-bottom:1px solid rgba(43,29,16,.35);margin-bottom:2px}
+.ord{padding:3px 4px;border-radius:4px;cursor:pointer;line-height:1.2;border:1px solid transparent}
+.ord.on{background:rgba(184,138,46,.3);border-color:var(--gold)}
+.ord small{opacity:.75}
+.ord .tm{float:right;font-variant-numeric:tabular-nums}
+.ord .tm.late{color:var(--rust)}
+
+/* Flèche boussole */
+#arrow{position:fixed;left:50%;top:50%;width:0;height:0;z-index:450;pointer-events:none}
+#arrow div{position:absolute;left:-14px;top:-80px;width:28px;height:28px;font-size:26px;text-align:center;
+  transform-origin:14px 80px;color:var(--rust);text-shadow:0 0 3px var(--paper),0 0 6px var(--paper)}
+#dist{position:fixed;left:50%;top:calc(50% + 34px);transform:translateX(-50%);z-index:450;font-size:12px;
+  background:rgba(239,224,189,.85);border:1px solid var(--ink);border-radius:3px;padding:0 5px;pointer-events:none}
+
+/* Formes */
+#forms{position:fixed;right:10px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:500;display:flex;flex-direction:column;gap:8px}
+.fbtn{width:62px;height:62px;border-radius:50%;font-size:30px;border:3px solid var(--ink);background:var(--paper);
+  box-shadow:2px 3px 0 rgba(43,29,16,.5);display:flex;align-items:center;justify-content:center;position:relative;cursor:pointer}
+.fbtn.on{background:var(--gold);transform:scale(1.08)}
+.fbtn.off{opacity:.4}
+.fbtn span{position:absolute;bottom:-3px;right:-3px;font-size:10px;background:var(--ink);color:var(--paper);border-radius:3px;padding:0 3px;font-family:sans-serif}
+
+/* Joystick */
+#joy{position:fixed;left:16px;bottom:calc(18px + env(safe-area-inset-bottom));width:130px;height:130px;border-radius:50%;
+  z-index:500;border:3px dashed rgba(43,29,16,.55);background:rgba(239,224,189,.35);display:none}
+#knob{position:absolute;left:40px;top:40px;width:50px;height:50px;border-radius:50%;background:var(--paper);border:3px solid var(--ink);box-shadow:2px 3px 0 rgba(43,29,16,.5)}
+body.touch #joy{display:block}
+#keyhelp{position:fixed;left:10px;bottom:10px;z-index:500;font-size:12px;padding:4px 8px;pointer-events:none}
+body.touch #keyhelp{display:none}
+
+/* Messages */
+#toasts{position:fixed;left:50%;bottom:calc(160px + env(safe-area-inset-bottom));transform:translateX(-50%);z-index:600;display:flex;flex-direction:column;gap:5px;align-items:center;pointer-events:none;width:calc(100vw - 170px);max-width:440px}
+.toast{background:var(--paper);border:2px solid var(--ink);border-radius:5px;padding:5px 10px;font-size:14px;text-align:center;
+  box-shadow:2px 3px 0 rgba(43,29,16,.5);animation:tin .3s ease-out}
+.toast.good{border-color:var(--moss)} .toast.bad{border-color:var(--rust);color:var(--rust)}
+@keyframes tin{from{opacity:0;transform:translateY(10px)}}
+
+/* Écran titre */
+#title{position:fixed;inset:0;z-index:900;display:flex;align-items:center;justify-content:center;background:rgba(43,29,16,.55);padding:16px}
+#title .card{max-width:460px;width:100%;padding:20px 20px 16px;text-align:center;background:var(--paper);border:3px double var(--ink);border-radius:4px;
+  box-shadow:0 10px 40px rgba(0,0,0,.6);max-height:92vh;overflow:auto}
+#title h1{font-family:"IM Fell English SC",serif;font-size:30px;line-height:1.05;color:var(--rust)}
+#title .yr{font-family:"IM Fell English SC",serif;letter-spacing:.3em;margin:4px 0 10px;font-size:14px}
+#title p{font-size:15px;line-height:1.35;margin:8px 0;text-align:left}
+#title .rule{border-top:1px solid var(--ink);border-bottom:1px solid var(--ink);height:4px;margin:10px 0}
+#title ul{list-style:none;text-align:left;font-size:14px;line-height:1.45}
+#go{margin-top:14px;font-family:"IM Fell English SC",serif;font-size:22px;padding:8px 26px;background:var(--rust);color:var(--paper);
+  border:2px solid var(--ink);border-radius:4px;cursor:pointer;box-shadow:2px 3px 0 var(--ink)}
+#loadinfo{font-size:12px;opacity:.75;margin-top:8px;font-style:italic}
+</style>
+</head>
+<body>
+<div id="map"></div>
+<div id="vignette"></div><div id="grain"></div>
+<div id="arrow"><div>➤</div></div>
+<div id="dist"></div>
+
+<div id="hud">
+  <div id="stats" class="panel">
+    <div class="t" id="rank">Apprentie</div>
+    <div>🪙 <b id="coins">0</b> écus · 📦 <b id="done">0</b></div>
+    <div style="font-size:11px">Magie</div><div class="bar"><i id="manaBar"></i></div>
+    <div style="font-size:11px">Soupçons</div><div class="bar"><i id="susBar"></i></div>
+  </div>
+  <div id="orders" class="panel"><h3>Commandes du jour</h3><div id="olist"></div></div>
+</div>
+
+<div id="forms">
+  <div class="fbtn" data-f="pied" title="À pied">🧙‍♀️<span>1</span></div>
+  <div class="fbtn" data-f="chat" title="En chat">🐈‍⬛<span>2</span></div>
+  <div class="fbtn" data-f="balai" title="Sur le balai">🧹<span>3</span></div>
+</div>
+<div id="joy"><div id="knob"></div></div>
+<div id="keyhelp" class="panel">Flèches / ZQSD · 1 pied · 2 chat · 3 balai · Tab : commande suivie</div>
+<div id="toasts"></div>
+
+<div id="title">
+  <div class="card">
+    <h1>La Sorcière<br>du Bocage</h1>
+    <div class="yr">· AN DE GRÂCE 1899 ·</div>
+    <div class="rule"></div>
+    <p>Entre Flers, Athis et Briouze, les haies sont hautes et les chemins creux. On dit qu'une femme y porte, de bourg en lieu-dit, ce que personne d'autre n'ose porter.</p>
+    <ul>
+      <li>🧙‍♀️ <b>À pied</b> : lente, mais tout le monde vous salue et la magie se recharge.</li>
+      <li>🐈‍⬛ <b>En chat</b> : plus vive et invisible, mais trop petite pour les charges lourdes.</li>
+      <li>🧹 <b>Sur le balai</b> : très rapide, consomme la magie, et les bourgs vous voient passer… Gare aux gendarmes.</li>
+    </ul>
+    <p>Allez <b>prendre</b> chaque objet (📍), puis <b>livrez-le</b> (🏠). Plus vite vous livrez, plus on vous paie.</p>
+    <button id="go">Enfourcher le balai</button>
+    <div id="loadinfo">Lecture des cartes d'OpenStreetMap…</div>
+  </div>
+</div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script>
+"use strict";
+/* ═══════════════════════════════════════════════
+   LA SORCIÈRE DU BOCAGE — 1899
+   Carte : OpenStreetMap (tuiles + lieux via Overpass)
+   ═══════════════════════════════════════════════ */
+
+const BBOX = {s:48.675, w:-0.635, n:48.855, e:-0.315};
+const SAVE = "sorciere-bocage-v1";
+const PLACES_CACHE = "sorciere-bocage-places-v1";
+
+/* Lieux de secours (si OpenStreetMap ne répond pas) */
+let PLACES = [
+ ["Flers",48.7499,-0.5694,"town"],["Athis",48.8106,-0.5014,"village"],["Briouze",48.7037,-0.3694,"village"],
+ ["Aubusson",48.7794,-0.5538,"village"],["La Bazoque",48.7842,-0.5987,"village"],["Bellou-en-Houlme",48.6914,-0.4439,"village"],
+ ["Cerisy-Belle-Étoile",48.7831,-0.6241,"village"],["La Chapelle-au-Moine",48.7026,-0.5918,"village"],["La Chapelle-Biche",48.7128,-0.622,"village"],
+ ["Durcet",48.741,-0.4422,"village"],["Messei",48.7143,-0.539,"village"],["Pointel",48.6948,-0.3488,"village"],
+ ["Saint-André-de-Messei",48.6885,-0.5215,"village"],["Saires-la-Verrerie",48.689,-0.4874,"village"],["Berjou",48.8489,-0.4781,"village"],
+ ["Caligny",48.8076,-0.6043,"village"],["Échalou",48.7223,-0.492,"village"],["La Lande-Patry",48.7529,-0.5991,"village"],
+ ["La Lande-Saint-Siméon",48.8273,-0.4346,"village"],["Landigou",48.7435,-0.4781,"village"],["Ménil-Hubert-sur-Orne",48.8494,-0.4162,"village"],
+ ["Montilly-sur-Noireau",48.8145,-0.5711,"village"],["Saint-Georges-des-Groseillers",48.7675,-0.5685,"village"],
+ ["Sainte-Honorine-la-Chardonne",48.8248,-0.4767,"village"],["Sainte-Opportune",48.7362,-0.4107,"village"],["Saint-Paul",48.7392,-0.6306,"village"],
+ ["Saint-Philbert-sur-Orne",48.8347,-0.376,"village"],["Saint-Pierre-du-Regard",48.8338,-0.5408,"village"],["La Selle-la-Forge",48.7351,-0.5341,"village"],
+ ["Sainte-Honorine-la-Guillaume",48.7775,-0.3818,"village"],["Craménil",48.7452,-0.3725,"village"],["Saint-André-de-Briouze",48.7338,-0.3281,"village"]
+].map(([name,lat,lng,type])=>({name,lat,lng,type}));
+
+/* ── Données 1899 ── */
+const ITEMS = [
+ ["une miche de pain bis","🍞",0],["une lettre cachetée de cire","✉️",0],["un pot de beurre salé","🧈",0],["un camembert","🧀",0],
+ ["un onguent de souci","🫙",0],["une fiole contre la toux","🧪",0],["des sabots neufs","👞",0],["un almanach de 1899","📕",0],
+ ["une lanterne","🏮",0],["un paquet de chandelles","🕯️",0],["un écheveau de lin filé","🧶",0],["un bouquet d'herbes de la Saint-Jean","🌿",0],
+ ["une douzaine d'œufs","🥚",0],["un chapelet béni","📿",0],["une clé perdue","🗝️",0],["une montre à gousset","⏱️",0],
+ ["une barrique de calvados","🛢️",1],["un sac de pommes à cidre","🍎",1],["un rouet","🎡",1],["une horloge comtoise","🕰️",1],
+ ["un chaudron de cuivre","🫕",1],["une enclume","⚒️",1],["une poule pondeuse","🐔",0],["une meule de fromage","🧀",1],["un fagot de bois","🪵",1]
+];
+const FOLKS = ["le curé","la mère Lebailly","le maréchal-ferrant","le meunier","l'instituteur","la fermière","le garde champêtre","le sabotier",
+ "la dentellière","le cidrier","le tisserand","la sage-femme","le maire","l'aubergiste","le facteur","la veuve Hamel","le père Lecornu","le bourrelier","la lavandière","le forgeron"];
+const RANKS = [[0,"Apprentie"],[5,"Sorcière de hameau"],[15,"Sorcière de la paroisse"],[30,"Sorcière du canton"],[60,"Sorcière du Houlme"],[100,"Grande Sorcière du Bocage"]];
+const GREET = ["« Le bonjour, la mère ! »","« Vous voilà déjà ? Diable… »","« Dieu vous le rende — enfin, vous m'entendez. »","« Entrez donc boire une bolée ! »","« Pas un mot au curé, hein. »","« Merci bien, la sorcière ! »"];
+
+/* ── Formes ── */
+const FORMS = {
+  pied:  {speed:70,  icon:"🧙‍♀️", name:"à pied"},
+  chat:  {speed:120, icon:"🐈‍⬛", name:"en chat"},
+  balai: {speed:300, icon:"🧹", name:"sur le balai"}
+};
+
+/* ── État ── */
+let S = {
+  lat:48.8106, lng:-0.5014, form:"pied", mana:100, sus:0, coins:0, done:0, orders:[], track:0, grounded:0, t:0
+};
+function load(){ try{ const d=JSON.parse(localStorage.getItem(SAVE)); if(d&&d.lat) Object.assign(S,d);}catch(e){} }
+function save(){ try{ localStorage.setItem(SAVE, JSON.stringify(S)); }catch(e){} }
+load();
+
+/* ── Outils géo ── */
+const R = 6371000;
+function dist(a,b){ const x=(b.lng-a.lng)*Math.PI/180*Math.cos((a.lat+b.lat)/2*Math.PI/180), y=(b.lat-a.lat)*Math.PI/180; return Math.sqrt(x*x+y*y)*R; }
+function bearing(a,b){ const x=(b.lng-a.lng)*Math.cos(a.lat*Math.PI/180), y=b.lat-a.lat; return Math.atan2(x,y); }
+const fmtD = m => m<1000 ? Math.round(m/10)*10+" m" : (m/1000).toFixed(1).replace(".",",")+" km";
+const fmtT = s => { s=Math.max(0,Math.ceil(s)); return Math.floor(s/60)+":"+String(s%60).padStart(2,"0"); };
+const rnd = a => a[Math.floor(Math.random()*a.length)];
+const prep = n => /^(Le |La |Les |L')/.test(n) ? n.replace(/^Le /,"au ").replace(/^Les /,"aux ").replace(/^La /,"à la ").replace(/^L'/,"à l'") : "à "+n;
+
+/* ── Carte ── */
+const map = L.map("map",{zoomControl:false,dragging:false,keyboard:false,doubleClickZoom:false,boxZoom:false,
+  scrollWheelZoom:"center",touchZoom:"center",minZoom:12,maxZoom:17,zoomSnap:0.5,
+  maxBounds:[[BBOX.s-.03,BBOX.w-.05],[BBOX.n+.03,BBOX.e+.05]]}).setView([S.lat,S.lng],14.5);
+L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png",{maxZoom:19,
+  attribution:'Carte © <a href="https://www.openstreetmap.org/copyright">contributeurs OpenStreetMap</a>'}).addTo(map);
+
+const witchIcon = f => L.divIcon({className:"",html:`<div class="witch ${f}" id="wi">${FORMS[f].icon}</div>`,iconSize:[48,48],iconAnchor:[24,30]});
+const witch = L.marker([S.lat,S.lng],{icon:witchIcon(S.form),zIndexOffset:1000,interactive:false}).addTo(map);
+let pins = [];
+
+/* ── Lieux depuis OpenStreetMap (Overpass) ── */
+async function loadPlaces(){
+  const info = document.getElementById("loadinfo");
+  try{
+    const c = JSON.parse(localStorage.getItem(PLACES_CACHE)||"null");
+    if(c && c.places && c.places.length>30 && Date.now()-c.when < 7*864e5){ PLACES=c.places; info.textContent=`${PLACES.length} bourgs et lieux-dits chargés depuis OpenStreetMap.`; return; }
+  }catch(e){}
+  const q = `[out:json][timeout:25];node["place"~"^(town|village|hamlet|isolated_dwelling|locality)$"]["name"](${BBOX.s},${BBOX.w},${BBOX.n},${BBOX.e});out;`;
+  const urls = ["https://overpass-api.de/api/interpreter","https://overpass.kumi.systems/api/interpreter","https://maps.mail.ru/osm/tools/overpass/api/interpreter"];
+  for(const u of urls){
+    try{
+      const ctl = new AbortController(); const to=setTimeout(()=>ctl.abort(),20000);
+      const r = await fetch(u,{method:"POST",body:"data="+encodeURIComponent(q),headers:{"Content-Type":"application/x-www-form-urlencoded"},signal:ctl.signal});
+      clearTimeout(to);
+      if(!r.ok) continue;
+      const j = await r.json();
+      const p = j.elements.filter(e=>e.tags&&e.tags.name).map(e=>({name:e.tags.name,lat:e.lat,lng:e.lon,type:e.tags.place}));
+      if(p.length>30){
+        PLACES=p; try{localStorage.setItem(PLACES_CACHE,JSON.stringify({when:Date.now(),places:p}));}catch(e){}
+        info.textContent=`${p.length} bourgs et lieux-dits chargés depuis OpenStreetMap.`;
+        return;
+      }
+    }catch(e){}
+  }
+  info.textContent="OpenStreetMap ne répond pas : on joue avec les bourgs principaux.";
+}
+
+/* ── Commandes ── */
+function pickPlace(avoid){
+  // les villages et bourgs reviennent plus souvent que les lieux-dits isolés
+  for(let i=0;i<40;i++){
+    const p = rnd(PLACES);
+    const w = p.type==="town"?1:p.type==="village"?.8:p.type==="hamlet"?.55:.4;
+    if(Math.random()>w) continue;
+    if(avoid && dist(p,avoid)<1500) continue;
+    return p;
+  }
+  return rnd(PLACES);
+}
+function newOrder(){
+  const here = {lat:S.lat,lng:S.lng};
+  let from = pickPlace(null), to = pickPlace(from), tries=0;
+  while((dist(from,to)>9000 || dist(here,from)>9000) && tries++<30){ from=pickPlace(null); to=pickPlace(from); }
+  const it = rnd(ITEMS);
+  const d = dist(from,to)+dist(here,from);
+  return {
+    item:it[0], ico:it[1], heavy:it[2], who:rnd(FOLKS), sender:rnd(FOLKS),
+    from:{name:from.name,lat:from.lat,lng:from.lng}, to:{name:to.name,lat:to.lat,lng:to.lng},
+    stage:"pick", time: Math.round(d/110)+45, reward: Math.round(6+dist(from,to)/1000*4)
+  };
+}
+function fillOrders(){ while(S.orders.length<3) S.orders.push(newOrder()); if(S.track>=S.orders.length) S.track=0; drawPins(); renderOrders(); }
+function target(o){ return o.stage==="pick"?o.from:o.to; }
+function carryingHeavy(){ return S.orders.some(o=>o.stage==="deliver"&&o.heavy); }
+
+function drawPins(){
+  pins.forEach(p=>map.removeLayer(p)); pins=[];
+  S.orders.forEach((o,i)=>{
+    const t=target(o);
+    const html=`<div class="pin ${i===S.track?"track":""}">${o.stage==="pick"?"📍":"🏠"}<span class="lbl">${o.ico} ${t.name}</span></div>`;
+    pins.push(L.marker([t.lat,t.lng],{icon:L.divIcon({className:"",html,iconSize:[30,30],iconAnchor:[15,26]}),interactive:false,zIndexOffset:i===S.track?500:0}).addTo(map));
+  });
+}
+function renderOrders(){
+  const here={lat:S.lat,lng:S.lng};
+  document.getElementById("olist").innerHTML = S.orders.map((o,i)=>{
+    const t=target(o);
+    const what = o.stage==="pick"
+      ? `Prendre ${o.ico} ${o.item}${o.heavy?" <small>(lourd)</small>":""} chez ${o.sender} ${prep(o.from.name)}`
+      : `Porter ${o.ico} ${o.item} à ${o.who}, ${o.to.name}`;
+    return `<div class="ord ${i===S.track?"on":""}" data-i="${i}"><span class="tm ${o.time<0?"late":""}">${o.time<0?"en retard":fmtT(o.time)}</span>${what}<br><small>${fmtD(dist(here,t))} · ${o.reward} écus</small></div>`;
+  }).join("");
+}
+document.getElementById("olist").addEventListener("pointerdown",e=>{
+  const d=e.target.closest(".ord"); if(!d) return; S.track=+d.dataset.i; drawPins(); renderOrders();
+});
+
+function checkArrivals(){
+  const here={lat:S.lat,lng:S.lng};
+  let changed=false;
+  for(let i=0;i<S.orders.length;i++){
+    const o=S.orders[i];
+    if(dist(here,target(o))>160) continue;
+    if(o.stage==="pick"){
+      if(S.form==="chat" && o.heavy){ if(!o._warned){toast(`${o.ico} ${o.item} : bien trop lourd pour un chat !`,"bad");o._warned=1;} continue; }
+      o.stage="deliver"; o._warned=0;
+      toast(`${o.sender} vous confie ${o.item}. Direction ${o.to.name} !`);
+      changed=true;
+    } else {
+      if(S.form==="chat"){ if(!o._warned){toast(`Reprenez forme humaine pour remettre ${o.item}.`,"bad");o._warned=1;} continue; }
+      const bonus = o.time>=0 ? Math.round(o.reward*.5) : 0;
+      const pay = o.reward + bonus - (o.time<0?Math.min(o.reward-2,Math.round(-o.time/10)):0);
+      S.coins += pay; S.done++;
+      toast(`${o.ico} Livré à ${o.who} (${o.to.name}) : +${pay} écus${bonus?" (prime de rapidité)":""}. ${rnd(GREET)}`,"good");
+      S.orders.splice(i,1); i--; changed=true;
+      if(S.track>=S.orders.length) S.track=0;
+      const r=RANKS.filter(r=>S.done>=r[0]).pop(); if(r[0]===S.done && S.done>0) toast(`✨ Vous voilà « ${r[1]} » !`,"good");
+    }
+  }
+  if(changed){ fillOrders(); save(); }
+}
+
+/* ── Contrôles ── */
+const keys={};
+addEventListener("keydown",e=>{
+  if(e.repeat) { keys[e.key.toLowerCase()]=1; return; }
+  const k=e.key.toLowerCase(); keys[k]=1;
+  if(k==="1") setForm("pied"); if(k==="2") setForm("chat"); if(k==="3") setForm("balai");
+  if(k==="tab"){ e.preventDefault(); S.track=(S.track+1)%S.orders.length; drawPins(); renderOrders(); }
+  if(k==="+"||k==="=") map.zoomIn(.5); if(k==="-") map.zoomOut(.5);
+  if(k.startsWith("arrow")) e.preventDefault();
+});
+addEventListener("keyup",e=>{ keys[e.key.toLowerCase()]=0; });
+
+let joy={x:0,y:0,id:null};
+const joyEl=document.getElementById("joy"), knob=document.getElementById("knob");
+function joyMove(e){
+  const r=joyEl.getBoundingClientRect(), cx=r.left+r.width/2, cy=r.top+r.height/2;
+  let dx=e.clientX-cx, dy=e.clientY-cy; const m=Math.hypot(dx,dy), max=48;
+  if(m>max){dx*=max/m;dy*=max/m;}
+  joy.x=dx/max; joy.y=dy/max; knob.style.transform=`translate(${dx}px,${dy}px)`;
+}
+joyEl.addEventListener("pointerdown",e=>{ joy.id=e.pointerId; joyEl.setPointerCapture(e.pointerId); joyMove(e); });
+joyEl.addEventListener("pointermove",e=>{ if(e.pointerId===joy.id) joyMove(e); });
+const joyEnd=e=>{ if(e.pointerId!==joy.id) return; joy={x:0,y:0,id:null}; knob.style.transform=""; };
+joyEl.addEventListener("pointerup",joyEnd); joyEl.addEventListener("pointercancel",joyEnd);
+if(matchMedia("(pointer:coarse)").matches || "ontouchstart" in window) document.body.classList.add("touch");
+addEventListener("touchstart",()=>document.body.classList.add("touch"),{once:true});
+
+document.querySelectorAll(".fbtn").forEach(b=>b.addEventListener("pointerdown",e=>{e.preventDefault();setForm(b.dataset.f);}));
+
+function setForm(f){
+  if(f===S.form) return;
+  if(f==="balai" && S.grounded>0){ toast(`Les gendarmes rôdent : balai caché encore ${Math.ceil(S.grounded)} s.`,"bad"); return; }
+  if(f==="balai" && S.mana<10){ toast("Plus assez de magie pour voler.","bad"); return; }
+  if(f==="chat" && carryingHeavy()){ toast("Un chat ne porte pas une charge pareille !","bad"); return; }
+  S.form=f; witch.setIcon(witchIcon(f));
+  toast(f==="pied"?"Vous reprenez forme humaine.":f==="chat"?"Pfft… vous voilà chat noir.":"Hop ! sur le balai.");
+  updateFormBtns();
+}
+function updateFormBtns(){
+  document.querySelectorAll(".fbtn").forEach(b=>{
+    const f=b.dataset.f; b.classList.toggle("on",f===S.form);
+    b.classList.toggle("off",(f==="balai"&&(S.grounded>0||S.mana<10))||(f==="chat"&&carryingHeavy()));
+  });
+}
+
+/* ── Messages ── */
+function toast(msg,cls=""){
+  const t=document.createElement("div"); t.className="toast "+cls; t.innerHTML=msg;
+  const box=document.getElementById("toasts"); box.appendChild(t);
+  while(box.children.length>3) box.firstChild.remove();
+  setTimeout(()=>t.remove(),4200);
+}
+
+/* ── Boucle de jeu ── */
+let last=performance.now(), uiT=0, saveT=0, facing=1, running=false;
+function nearestTownDist(){
+  let best=1e9, here={lat:S.lat,lng:S.lng};
+  for(const p of PLACES){ if(p.type!=="town"&&p.type!=="village") continue; const d=dist(here,p)-(p.type==="town"?900:0); if(d<best) best=d; }
+  return best;
+}
+function loop(now){
+  const dt=Math.min(.1,(now-last)/1000); last=now;
+  if(running){
+    let mx=(keys["arrowright"]||keys["d"]?1:0)-(keys["arrowleft"]||keys["q"]||keys["a"]?1:0)+joy.x;
+    let my=(keys["arrowup"]||keys["z"]||keys["w"]?1:0)-(keys["arrowdown"]||keys["s"]?1:0)-joy.y;
+    const m=Math.hypot(mx,my); if(m>1){mx/=m;my/=m;}
+    const moving = m>.05;
+    const sp = FORMS[S.form].speed;
+    if(moving){
+      S.lat += my*sp*dt/111320;
+      S.lng += mx*sp*dt/(111320*Math.cos(S.lat*Math.PI/180));
+      S.lat=Math.min(BBOX.n,Math.max(BBOX.s,S.lat)); S.lng=Math.min(BBOX.e,Math.max(BBOX.w,S.lng));
+      if(Math.abs(mx)>.1 && Math.sign(mx)!==facing){ facing=Math.sign(mx); const w=document.getElementById("wi"); if(w) w.classList.toggle("flip",facing>0); }
+    }
+    // Magie
+    if(S.form==="balai"){ S.mana -= (moving?9:3)*dt; if(S.mana<=0){ S.mana=0; S.form="pied"; witch.setIcon(witchIcon("pied")); toast("Plus de magie… atterrissage dans une haie !","bad"); } }
+    else S.mana=Math.min(100,S.mana+(S.form==="chat"?7:5)*dt);
+    // Soupçons : voler au-dessus des bourgs
+    if(S.form==="balai"){ const d=nearestTownDist(); if(d<700) S.sus+=(d<350?22:12)*dt; else S.sus-=3*dt; }
+    else S.sus-=(S.form==="chat"?8:5)*dt;
+    S.sus=Math.max(0,S.sus);
+    if(S.sus>=100){
+      const fine=Math.min(S.coins,10+Math.round(S.coins*.1)); S.coins-=fine; S.sus=0; S.grounded=25;
+      S.form="pied"; witch.setIcon(witchIcon("pied"));
+      toast(`🚨 Les gendarmes vous ont vue voler ! Amende de ${fine} écus, balai confisqué un moment.`,"bad");
+    }
+    if(S.grounded>0) S.grounded-=dt;
+    // Temps des commandes
+    S.orders.forEach(o=>o.time-=dt);
+    witch.setLatLng([S.lat,S.lng]);
+    map.setView([S.lat,S.lng],map.getZoom(),{animate:false});
+    checkArrivals();
+    // Flèche
+    const o=S.orders[S.track];
+    if(o){ const t=target(o), here={lat:S.lat,lng:S.lng};
+      document.querySelector("#arrow div").style.transform=`rotate(${bearing(here,t)-Math.PI/2}rad)`;
+      document.getElementById("dist").textContent=`${o.stage==="pick"?"📍":"🏠"} ${t.name} · ${fmtD(dist(here,t))}`; }
+    uiT+=dt; if(uiT>.25){ uiT=0; renderOrders(); updateHud(); updateFormBtns(); }
+    saveT+=dt; if(saveT>5){ saveT=0; save(); }
+  }
+  requestAnimationFrame(loop);
+}
+function updateHud(){
+  document.getElementById("coins").textContent=S.coins;
+  document.getElementById("done").textContent=S.done;
+  document.getElementById("rank").textContent=RANKS.filter(r=>S.done>=r[0]).pop()[1];
+  document.getElementById("manaBar").style.width=S.mana+"%";
+  document.getElementById("susBar").style.width=Math.min(100,S.sus)+"%";
+}
+addEventListener("visibilitychange",()=>{ if(document.hidden) save(); });
+
+/* ── Démarrage ── */
+const placesReady = loadPlaces();
+document.getElementById("go").addEventListener("click",async()=>{
+  const b=document.getElementById("go"); b.textContent="Un instant…"; b.disabled=true;
+  await Promise.race([placesReady,new Promise(r=>setTimeout(r,6000))]);
+  // commandes valides (lieux encore connus) sinon on repart à neuf
+  S.orders=S.orders.filter(o=>o&&o.from&&o.to);
+  fillOrders(); updateHud(); updateFormBtns();
+  witch.setIcon(witchIcon(S.form));
+  document.getElementById("title").remove();
+  running=true; last=performance.now();
+  toast(S.done?`Bon retour au bocage ! ${S.done} livraisons au compteur.`:"Le bocage vous attend. Suivez la flèche ➤","good");
+});
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
